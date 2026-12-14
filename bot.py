@@ -11,9 +11,8 @@ from telegram.ext import (
 )
 
 BOT_TOKEN = "9166888933:AAEZb0YJDEAgzlPUiRqTKjOQmVUY7KBDdg0"
-ADMIN_ID = 6927901491  # আপনি অ্যাডমিন
+ADMIN_ID = 6927901491
 
-# বটে ঢোকার আগে যে ২টি গ্রুপে জয়েন করতে হবে (বটকে অবশ্যই দুটিতে Admin করতে হবে)
 REQUIRED_CHANNELS = [
     {
         "title": "S2K_Mathode_chanel",
@@ -27,111 +26,123 @@ REQUIRED_CHANNELS = [
     },
 ]
 
-DATA_FILE = "bot_panel_data.json"
+DB_FILE = "s2k_panel_real.json"
 
 
-def default_data() -> dict:
+def init_db() -> dict:
     return {
-        "otp_group_id": -1005929337251,  # OTP যাবে S2K_OTP _CODE🥰 গ্রুপে
-        "admin_commission": 0.0,           # আপনার মোট কমিশন
+        "otp_group_id": -1005929337251,
+        "admin_commission": 0.0,
+        "total_otps": 0,
         "countries": {
             "bd": {
-                "name": "🇧🇩 বাংলাদেশ (+880)",
-                "user_rate": 5.0,
-                "admin_comm": 2.0,
-                "numbers": ["8801711000001", "8801811000002"],
+                "name": "🇧🇩 Bangladesh (+880)",
+                "service": "FB / IG / TikTok",
+                "rate": 5.0,
+                "comm": 2.0,
+                "numbers": [],
             },
             "in": {
-                "name": "🇮🇳 ভারত (+91)",
-                "user_rate": 6.0,
-                "admin_comm": 2.5,
-                "numbers": ["919800000001", "919800000002"],
+                "name": "🇮🇳 India (+91)",
+                "service": "FB / IG / TikTok",
+                "rate": 6.0,
+                "comm": 2.5,
+                "numbers": [],
             },
             "us": {
-                "name": "🇺🇸 যুক্তরাষ্ট্র (+1)",
-                "user_rate": 8.0,
-                "admin_comm": 3.0,
-                "numbers": ["12025550101", "12025550102"],
+                "name": "🇺🇸 USA (+1)",
+                "service": "FB / IG / TikTok",
+                "rate": 8.0,
+                "comm": 3.0,
+                "numbers": [],
             },
         },
         "users": {},
-        "active_numbers": {},
+        "active": {},
         "withdraws": [],
     }
 
 
-def load_data() -> dict:
-    base = default_data()
-    if not os.path.exists(DATA_FILE):
+def load_db() -> dict:
+    base = init_db()
+    if not os.path.exists(DB_FILE):
         return base
-    with open(DATA_FILE, "r", encoding="utf-8") as f:
-        loaded = json.load(f)
+    with open(DB_FILE, "r", encoding="utf-8") as f:
+        data = json.load(f)
     for k, v in base.items():
-        if k not in loaded:
-            loaded[k] = v
-    return loaded
+        if k not in data:
+            data[k] = v
+    return data
 
 
-def save_data(data: dict) -> None:
-    with open(DATA_FILE, "w", encoding="utf-8") as f:
+def save_db(data: dict) -> None:
+    with open(DB_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-def is_admin(user_id: int) -> bool:
-    return user_id == ADMIN_ID
+def is_admin(uid: int) -> bool:
+    return uid == ADMIN_ID
 
 
-def ensure_user(data: dict, user_id: int, username: str = "") -> dict:
-    uid = str(user_id)
-    if uid not in data["users"]:
-        data["users"][uid] = {
+def ensure_user(data: dict, uid: int, username: str = "") -> dict:
+    sid = str(uid)
+    if sid not in data["users"]:
+        data["users"][sid] = {
             "username": username or "",
             "balance": 0.0,
+            "otps": 0,
             "refers": 0,
-            "referred_by": None,
+            "ref_by": None,
             "country": "bd",
         }
     elif username:
-        data["users"][uid]["username"] = username
-    return data["users"][uid]
+        data["users"][sid]["username"] = username
+    return data["users"][sid]
 
 
-def main_menu_kb(user_id: int) -> InlineKeyboardMarkup:
+def main_kb(uid: int, has_num: bool) -> InlineKeyboardMarkup:
     rows = [
         [
-            InlineKeyboardButton("📞 নাম্বার নিন", callback_data="take_number"),
-            InlineKeyboardButton("🔄 নাম্বার চেঞ্জ", callback_data="change_number"),
+            InlineKeyboardButton("📱 Get Number", callback_data="u_get"),
+            InlineKeyboardButton("🔄 Change Number", callback_data="u_chg"),
         ],
         [
-            InlineKeyboardButton("🌍 চেঞ্জ কান্ট্রি", callback_data="change_country"),
-            InlineKeyboardButton("💰 ব্যালেন্স ও ID", callback_data="balance"),
-        ],
-        [
-            InlineKeyboardButton("🔗 রেফার লিংক", callback_data="refer"),
-            InlineKeyboardButton("💸 উইথড্র", callback_data="withdraw"),
+            InlineKeyboardButton("🌍 Select Country", callback_data="u_country"),
+            InlineKeyboardButton("💰 Balance", callback_data="u_bal"),
         ],
     ]
-    if is_admin(user_id):
-        rows.append([InlineKeyboardButton("🎛️ নাম্বার প্যানেল (Admin)", callback_data="panel")])
+    if has_num:
+        rows.append([InlineKeyboardButton("📩 Submit OTP", callback_data="u_otp")])
+    rows.append(
+        [
+            InlineKeyboardButton("🔗 Refer Link", callback_data="u_ref"),
+            InlineKeyboardButton("💸 Withdraw", callback_data="u_wd"),
+        ]
+    )
+    if is_admin(uid):
+        rows.append([InlineKeyboardButton("🎛️ Admin Number Panel", callback_data="a_panel")])
     return InlineKeyboardMarkup(rows)
 
 
-def panel_kb(data: dict) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton("📥 নাম্বার পুল দেখুন / সেট করুন", callback_data="panel_pool")],
-        [InlineKeyboardButton("📩 ওটিপি গ্রুপ সেট/চেঞ্জ করুন", callback_data="panel_otp_group")],
-        [InlineKeyboardButton("💹 ইউজার রেট ও কমিশন সেট", callback_data="panel_rates")],
-        [InlineKeyboardButton("⬅️ মূল মেনু", callback_data="back_main")],
-    ]
-    return InlineKeyboardMarkup(rows)
+def admin_panel_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton("➕ Add Numbers", callback_data="a_add")],
+            [InlineKeyboardButton("📋 View Stock", callback_data="a_stock")],
+            [InlineKeyboardButton("💵 Set Rate & Comm", callback_data="a_rate")],
+            [InlineKeyboardButton("🌍 Add Country", callback_data="a_addc")],
+            [InlineKeyboardButton("🗑️ Clear Pool", callback_data="a_clr")],
+            [InlineKeyboardButton("⬅️ Main Menu", callback_data="u_back")],
+        ]
+    )
 
 
-async def get_missing_channels(user_id: int, context: ContextTypes.DEFAULT_TYPE) -> list:
+async def check_missing(uid: int, context: ContextTypes.DEFAULT_TYPE) -> list:
     missing = []
     for ch in REQUIRED_CHANNELS:
         try:
-            member = await context.bot.get_chat_member(chat_id=ch["chat_id"], user_id=user_id)
-            if member.status not in ["member", "administrator", "creator"]:
+            m = await context.bot.get_chat_member(chat_id=ch["chat_id"], user_id=uid)
+            if m.status not in ["member", "administrator", "creator"]:
                 missing.append(ch)
         except Exception:
             missing.append(ch)
@@ -139,361 +150,402 @@ async def get_missing_channels(user_id: int, context: ContextTypes.DEFAULT_TYPE)
 
 
 def join_kb(missing: list) -> InlineKeyboardMarkup:
-    rows = [[InlineKeyboardButton(f"📢 {ch['title']} জয়েন করুন", url=ch["url"])] for ch in missing]
-    rows.append([InlineKeyboardButton("✅ জয়েন করেছি (যাচাই)", callback_data="check_join")])
+    rows = [[InlineKeyboardButton(f"Join {ch['title']}", url=ch["url"])] for ch in missing]
+    rows.append([InlineKeyboardButton("✅ Joined", callback_data="u_verify")])
     return InlineKeyboardMarkup(rows)
 
 
-def give_number_to_user(user_id: int, data: dict, force_new: bool = False) -> tuple[bool, str]:
-    uid = str(user_id)
-    u = data["users"][uid]
-    c_code = u.get("country", "bd")
-    if c_code not in data["countries"]:
-        c_code = "bd"
+def take_number(uid: int, data: dict, rotate: bool = False) -> tuple[bool, str]:
+    sid = str(uid)
+    u = data["users"][sid]
+    cc = u.get("country", "bd")
+    if cc not in data["countries"]:
+        cc = "bd"
         u["country"] = "bd"
+    c = data["countries"][cc]
 
-    c_data = data["countries"][c_code]
-
-    if not force_new and uid in data["active_numbers"]:
-        curr = data["active_numbers"][uid]
+    if not rotate and sid in data["active"]:
+        cur = data["active"][sid]
         return True, (
-            f"📱 *আপনার চলমান নাম্বার*\n"
-            f"• দেশ: {c_data['name']}\n"
-            f"• নাম্বার: `{curr['number']}`\n"
-            f"• OTP রেট: *{c_data['user_rate']}*\n\n"
-            f"কাজ শেষে OTP এলে কোডটি লিখে পাঠান।"
+            f"📱 *Active Number*\n"
+            f"• Country: {c['name']}\n"
+            f"• Number: `{cur['number']}`\n"
+            f"• User Rate: *{c['rate']}*\n"
+            f"• Support: {c.get('service', 'FB / IG / TikTok')}"
         )
 
-    if force_new and uid in data["active_numbers"]:
-        old = data["active_numbers"].pop(uid)
+    if rotate and sid in data["active"]:
+        old = data["active"].pop(sid)
         if old["country"] in data["countries"]:
             data["countries"][old["country"]]["numbers"].append(old["number"])
 
-    if not c_data["numbers"]:
-        return False, f"❌ *{c_data['name']}* কান্ট্রিতে এই মুহূর্তে কোনো নাম্বার নেই। '🌍 চেঞ্জ কান্ট্রি' চাপুন বা অ্যাডমিন প্যানেল থেকে নাম্বার যুক্ত করুন।"
+    if not c["numbers"]:
+        return False, (
+            f"❌ *{c['name']}* পুলে এখন কোনো নাম্বার নেই।\n"
+            f"অ্যাডমিন প্যানেল থেকে নাম্বার যোগ করুন অথবা অন্য কান্ট্রি দেখুন।"
+        )
 
-    num = c_data["numbers"].pop(0)
-    data["active_numbers"][uid] = {"country": c_code, "number": num}
+    num = c["numbers"].pop(0)
+    data["active"][sid] = {"country": cc, "number": num}
     return True, (
-        f"✅ *নতুন নাম্বার সেট হয়েছে*\n"
-        f"• দেশ: {c_data['name']}\n"
-        f"• নাম্বার: `{num}`\n"
-        f"• OTP রেট: *{c_data['user_rate']}*\n\n"
-        f"নাম্বার নিয়ে কাজ করুন এবং OTP পেলে কোডটি লিখে পাঠান।"
+        f"✅ *New Number Assigned*\n"
+        f"• Country: {c['name']}\n"
+        f"• Number: `{num}`\n"
+        f"• User Rate: *{c['rate']}*\n"
+        f"• Support: {c.get('service', 'FB / IG / TikTok')}\n\n"
+        f"OTP পেলে *Submit OTP* চাপুন।"
     )
 
 
-async def send_otp_to_group(
-    context: ContextTypes.DEFAULT_TYPE,
-    data: dict,
-    user_id: int,
-    username: str,
-    country_name: str,
-    number: str,
-    otp_code: str,
-    comm_added: float,
-) -> None:
-    grp_id = data.get("otp_group_id")
-    if not grp_id:
-        return
-    msg = (
-        "📩 *নতুন OTP রিসিভ হয়েছে*\n"
-        f"• দেশ: {country_name}\n"
-        f"• নাম্বার: `{number}`\n"
-        f"• OTP: `{otp_code}`\n"
-        f"• ইউজার: `{user_id}` (@{username or 'N/A'})\n"
-        f"• অ্যাডমিন কমিশন: `+{comm_added}`"
-    )
-    await context.bot.send_message(chat_id=grp_id, text=msg, parse_mode="Markdown")
-
-
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
-    data = load_data()
+    data = load_db()
     u = ensure_user(data, user.id, user.username)
 
-    if context.args and u["referred_by"] is None:
+    if context.args and u["ref_by"] is None:
         arg = context.args[0]
         if arg.startswith("ref_"):
             ref_id = arg.replace("ref_", "", 1)
             if ref_id != str(user.id) and ref_id in data["users"]:
-                u["referred_by"] = ref_id
+                u["ref_by"] = ref_id
                 data["users"][ref_id]["refers"] += 1
                 data["users"][ref_id]["balance"] += 10.0
 
-    missing = await get_missing_channels(user.id, context)
+    missing = await check_missing(user.id, context)
     if missing:
-        save_data(data)
+        save_db(data)
         await update.message.reply_text(
-            "⚠️ বটে ঢোকার আগে অনুগ্রহ করে নিচের গ্রুপগুলোতে জয়েন করুন:",
+            "⚠️ বট চালু করতে নিচের ২টি গ্রুপে জয়েন করুন:",
             reply_markup=join_kb(missing),
         )
         return
 
-    _, num_msg = give_number_to_user(user.id, data, force_new=False)
-    save_data(data)
-
+    _, msg = take_number(user.id, data, rotate=False)
+    save_db(data)
     await update.message.reply_text(
-        f"স্বাগতম, {user.first_name}! (ID: `{user.id}`)\n\n{num_msg}",
+        f"স্বাগতম, *{user.first_name}* (`{user.id}`)\n\n{msg}",
         parse_mode="Markdown",
-        reply_markup=main_menu_kb(user.id),
+        reply_markup=main_kb(user.id, str(user.id) in data["active"]),
     )
 
 
-async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    query = update.callback_query
-    await query.answer()
-    user_id = query.from_user.id
-    data = load_data()
-    u = ensure_user(data, user_id, query.from_user.username)
+async def cb_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    sid = str(uid)
+    data = load_db()
+    u = ensure_user(data, uid, q.from_user.username)
 
-    if query.data == "check_join":
-        missing = await get_missing_channels(user_id, context)
-        if not missing:
-            _, num_msg = give_number_to_user(user_id, data, force_new=False)
-            save_data(data)
-            await query.edit_message_text(
-                f"✅ জয়েন যাচাই সম্পন্ন! বট স্টার্ট হয়েছে।\n\n{num_msg}",
-                parse_mode="Markdown",
-                reply_markup=main_menu_kb(user_id),
-            )
-        else:
-            save_data(data)
-            await query.answer("❌ এখনো সব গ্রুপে জয়েন সম্পন্ন হয়নি!", show_alert=True)
+    if q.data == "u_verify":
+        missing = await check_missing(uid, context)
+        if missing:
+            save_db(data)
+            await q.answer("❌ এখনো ২টি গ্রুপে জয়েন করা হয়নি!", show_alert=True)
+            return
+        _, msg = take_number(uid, data, rotate=False)
+        save_db(data)
+        await q.edit_message_text(
+            f"✅ ভেরিফাইড!\n\n{msg}",
+            parse_mode="Markdown",
+            reply_markup=main_kb(uid, sid in data["active"]),
+        )
         return
 
-    missing = await get_missing_channels(user_id, context)
+    missing = await check_missing(uid, context)
     if missing:
-        save_data(data)
-        await query.edit_message_text(
-            "⚠️ আগে প্রয়োজনীয় গ্রুপগুলোতে জয়েন করুন:",
-            reply_markup=join_kb(missing),
-        )
+        save_db(data)
+        await q.edit_message_text("⚠️ আগে ২টি গ্রুপে জয়েন করুন:", reply_markup=join_kb(missing))
         return
 
-    if query.data == "take_number":
-        _, msg = give_number_to_user(user_id, data, force_new=False)
-        context.user_data["awaiting_otp"] = True
-        save_data(data)
-        await query.edit_message_text(msg, parse_mode="Markdown", reply_markup=main_menu_kb(user_id))
+    if q.data == "u_get":
+        _, msg = take_number(uid, data, rotate=False)
+        save_db(data)
+        await q.edit_message_text(msg, parse_mode="Markdown", reply_markup=main_kb(uid, sid in data["active"]))
 
-    elif query.data == "change_number":
-        _, msg = give_number_to_user(user_id, data, force_new=True)
-        context.user_data["awaiting_otp"] = True
-        save_data(data)
-        await query.edit_message_text(msg, parse_mode="Markdown", reply_markup=main_menu_kb(user_id))
+    elif q.data == "u_chg":
+        _, msg = take_number(uid, data, rotate=True)
+        save_db(data)
+        await q.edit_message_text(msg, parse_mode="Markdown", reply_markup=main_kb(uid, sid in data["active"]))
 
-    elif query.data == "change_country":
-        rows = [
-            [InlineKeyboardButton(c["name"], callback_data=f"setcountry_{code}")]
-            for code, c in data["countries"].items()
-        ]
-        rows.append([InlineKeyboardButton("⬅️ মূল মেনু", callback_data="back_main")])
-        save_data(data)
-        await query.edit_message_text("নতুন কান্ট্রি সিলেক্ট করুন:", reply_markup=InlineKeyboardMarkup(rows))
+    elif q.data == "u_country":
+        rows = []
+        for code, c in data["countries"].items():
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        f"{c['name']} | Stock: {len(c['numbers'])} | Rate: {c['rate']}",
+                        callback_data=f"u_setc_{code}",
+                    )
+                ]
+            )
+        rows.append([InlineKeyboardButton("⬅️ Main Menu", callback_data="u_back")])
+        save_db(data)
+        await q.edit_message_text("কান্ট্রি সিলেক্ট করুন:", reply_markup=InlineKeyboardMarkup(rows))
 
-    elif query.data.startswith("setcountry_"):
-        code = query.data.replace("setcountry_", "", 1)
-        if code in data["countries"]:
-            u["country"] = code
-            data["active_numbers"].pop(str(user_id), None)
-            _, msg = give_number_to_user(user_id, data, force_new=False)
-            context.user_data["awaiting_otp"] = True
-            save_data(data)
-            await query.edit_message_text(msg, parse_mode="Markdown", reply_markup=main_menu_kb(user_id))
+    elif q.data.startswith("u_setc_"):
+        cc = q.data.replace("u_setc_", "", 1)
+        if cc in data["countries"]:
+            u["country"] = cc
+            data["active"].pop(sid, None)
+            _, msg = take_number(uid, data, rotate=False)
+            save_db(data)
+            await q.edit_message_text(msg, parse_mode="Markdown", reply_markup=main_kb(uid, sid in data["active"]))
 
-    elif query.data == "balance":
-        save_data(data)
-        text = (
-            f"💰 *ব্যালেন্স ও তথ্য*\n"
-            f"• User ID: `{user_id}`\n"
-            f"• ব্যালেন্স: *{u['balance']}*\n"
-            f"• মোট রেফার: *{u['refers']}*"
-        )
-        await query.edit_message_text(text, parse_mode="Markdown", reply_markup=main_menu_kb(user_id))
+    elif q.data == "u_otp":
+        if sid not in data["active"]:
+            save_db(data)
+            await q.answer("আগে একটি নাম্বার নিন!", show_alert=True)
+            return
+        context.user_data["step"] = "wait_otp"
+        save_db(data)
+        await q.edit_message_text("📩 প্রাপ্ত OTP কোডটি লিখে পাঠান:")
 
-    elif query.data == "refer":
-        save_data(data)
-        ref_link = f"https://t.me/{context.bot.username}?start=ref_{user_id}"
-        await query.edit_message_text(
-            f"🔗 *আপনার রেফার লিংক:*\n`{ref_link}`",
+    elif q.data == "u_bal":
+        save_db(data)
+        await q.edit_message_text(
+            f"💰 *Balance & Stats*\n"
+            f"• User ID: `{uid}`\n"
+            f"• Balance: *{u['balance']}*\n"
+            f"• Completed OTPs: *{u['otps']}*\n"
+            f"• Refers: *{u['refers']}*",
             parse_mode="Markdown",
-            reply_markup=main_menu_kb(user_id),
+            reply_markup=main_kb(uid, sid in data["active"]),
         )
 
-    elif query.data == "withdraw":
-        context.user_data["awaiting_withdraw"] = True
-        save_data(data)
-        await query.edit_message_text(
-            "💸 উইথড্র করতে পরিমাণ ও নাম্বার লিখুন\n(উদাহরণ: `50 - 017XXXXXXXX`)।",
+    elif q.data == "u_ref":
+        save_db(data)
+        link = f"https://t.me/{context.bot.username}?start=ref_{uid}"
+        await q.edit_message_text(
+            f"🔗 *Your Referral Link:*\n`{link}`",
             parse_mode="Markdown",
+            reply_markup=main_kb(uid, sid in data["active"]),
         )
 
-    elif query.data == "panel" and is_admin(user_id):
-        save_data(data)
-        pool_summary = "\n".join(
-            f"• {c['name']}: *{len(c['numbers'])}* টি নাম্বার | Rate: `{c['user_rate']}` | Comm: `{c['admin_comm']}`"
-            for c in data["countries"].values()
-        )
-        text = (
-            "🎛️ *নাম্বার প্যানেল (Admin)*\n\n"
-            f"{pool_summary}\n\n"
-            f"• OTP Group ID: `{data.get('otp_group_id')}`\n"
-            f"• আপনার মোট কমিশন: *{data.get('admin_commission', 0.0)}*"
-        )
-        await query.edit_message_text(text, parse_mode="Markdown", reply_markup=panel_kb(data))
-
-    elif query.data == "panel_pool" and is_admin(user_id):
-        context.user_data["admin_step"] = "add_numbers"
-        save_data(data)
-        await query.edit_message_text(
-            "📥 *নাম্বার পুলে যুক্ত করুন*\n"
-            "কান্ট্রি কোড (`bd`, `in`, `us`) দিয়ে নাম্বারগুলো কমা বা স্পেস দিয়ে লিখুন:\n"
-            "উদাহরণ: `bd 8801700000001, 8801700000002`",
+    elif q.data == "u_wd":
+        context.user_data["step"] = "wait_wd"
+        save_db(data)
+        await q.edit_message_text(
+            "💸 উইথড্র অ্যামাউন্ট ও পেমেন্ট নাম্বার লিখুন\n(যেমন: `50 017XXXXXXXX`)",
             parse_mode="Markdown",
         )
 
-    elif query.data == "panel_otp_group" and is_admin(user_id):
-        context.user_data["admin_step"] = "set_otp_group"
-        save_data(data)
-        await query.edit_message_text(
-            "📩 *ওটিপি গ্রুপ সেট/চেঞ্জ করুন*\n"
-            "যে গ্রুপে OTP যাবে সেটির `-100...` চ্যাট আইডি লিখুন:\n"
-            "উদাহরণ: `-1005929337251`",
+    elif q.data == "a_panel" and is_admin(uid):
+        save_db(data)
+        lines = []
+        for code, c in data["countries"].items():
+            lines.append(
+                f"• `{code}` — {c['name']}: *{len(c['numbers'])}* nos | User: `{c['rate']}` | Admin: `{c['comm']}`"
+            )
+        await q.edit_message_text(
+            "🎛️ *Admin Number Panel*\n\n"
+            + "\n".join(lines)
+            + f"\n\n• Total OTPs: *{data.get('total_otps', 0)}*"
+            + f"\n• Admin Commission Earned: *{data.get('admin_commission', 0.0)}*"
+            + f"\n• OTP Group: `{data['otp_group_id']}`",
+            parse_mode="Markdown",
+            reply_markup=admin_panel_kb(),
+        )
+
+    elif q.data == "a_add" and is_admin(uid):
+        context.user_data["step"] = "adm_add_nums"
+        save_db(data)
+        await q.edit_message_text(
+            "➕ *নাম্বার যোগ করুন*\n"
+            "কান্ট্রি কোড (`bd`, `in`, `us`) দিয়ে নাম্বারগুলো কমা বা নতুন লাইনে লিখুন:\n"
+            "`bd 01712345678, 01812345678`",
             parse_mode="Markdown",
         )
 
-    elif query.data == "panel_rates" and is_admin(user_id):
-        context.user_data["admin_step"] = "set_rates"
-        save_data(data)
-        await query.edit_message_text(
-            "💹 *ইউজার রেট ও অ্যাডমিন কমিশন সেট করুন*\n"
-            "ফরম্যাট: `<country_code> <user_rate> <admin_comm>`\n"
+    elif q.data == "a_stock" and is_admin(uid):
+        save_db(data)
+        parts = []
+        for code, c in data["countries"].items():
+            nums_preview = ", ".join(c["numbers"][:15]) if c["numbers"] else "Empty"
+            parts.append(f"*{c['name']}* (`{code}`) — `{len(c['numbers'])}` টি:\n`{nums_preview}`")
+        await q.edit_message_text(
+            "📋 *Current Number Stock*\n\n" + "\n\n".join(parts),
+            parse_mode="Markdown",
+            reply_markup=admin_panel_kb(),
+        )
+
+    elif q.data == "a_rate" and is_admin(uid):
+        context.user_data["step"] = "adm_set_rate"
+        save_db(data)
+        await q.edit_message_text(
+            "💵 *User Rate ও Admin Commission সেট করুন*\n"
+            "ফরম্যাট: `<code> <user_rate> <admin_commission>`\n"
             "উদাহরণ: `bd 5.0 2.0`",
             parse_mode="Markdown",
         )
 
-    elif query.data == "back_main":
-        save_data(data)
-        await query.edit_message_text("মূল মেনু:", reply_markup=main_menu_kb(user_id))
+    elif q.data == "a_addc" and is_admin(uid):
+        context.user_data["step"] = "adm_add_country"
+        save_db(data)
+        await q.edit_message_text(
+            "🌍 *নতুন কান্ট্রি যোগ করুন*\n"
+            "ফরম্যাট: `<code> <rate> <comm> <Country Label>`\n"
+            "উদাহরণ: `id 7.0 2.5 🇮🇩 Indonesia (+62)`",
+            parse_mode="Markdown",
+        )
+
+    elif q.data == "a_clr" and is_admin(uid):
+        context.user_data["step"] = "adm_clr_pool"
+        save_db(data)
+        await q.edit_message_text(
+            "🗑️ কোন কান্ট্রির নাম্বার পুল খালি করবেন? কোড লিখুন (যেমন `bd`, `in`, `us`):",
+            parse_mode="Markdown",
+        )
+
+    elif q.data == "u_back":
+        save_db(data)
+        await q.edit_message_text("মূল মেনু:", reply_markup=main_kb(uid, sid in data["active"]))
 
 
 async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
-    uid = str(user.id)
-    text_in = update.message.text.strip()
-    data = load_data()
-    u = ensure_user(data, user.id, user.username)
+    uid = user.id
+    sid = str(uid)
+    txt = update.message.text.strip()
+    data = load_db()
+    u = ensure_user(data, uid, user.username)
+    step = context.user_data.get("step")
 
-    if is_admin(user.id) and context.user_data.get("admin_step"):
-        step = context.user_data.pop("admin_step")
+    if is_admin(uid) and step in ["adm_add_nums", "adm_set_rate", "adm_add_country", "adm_clr_pool"]:
+        context.user_data.pop("step", None)
 
-        if step == "add_numbers":
-            parts = text_in.split(maxsplit=1)
+        if step == "adm_add_nums":
+            parts = txt.split(maxsplit=1)
             if len(parts) == 2 and parts[0].lower() in data["countries"]:
-                c_code = parts[0].lower()
-                raw_nums = [n.strip() for n in parts[1].replace("\n", ",").split(",") if n.strip()]
-                data["countries"][c_code]["numbers"].extend(raw_nums)
-                save_data(data)
+                cc = parts[0].lower()
+                nums = [x.strip() for x in parts[1].replace("\n", ",").split(",") if x.strip()]
+                data["countries"][cc]["numbers"].extend(nums)
+                save_db(data)
                 await update.message.reply_text(
-                    f"✅ *{data['countries'][c_code]['name']}* পুলে `{len(raw_nums)}` টি নাম্বার যুক্ত হয়েছে।",
+                    f"✅ *{data['countries'][cc]['name']}* এ `{len(nums)}` টি নাম্বার যুক্ত হয়েছে।",
                     parse_mode="Markdown",
-                    reply_markup=panel_kb(data),
+                    reply_markup=admin_panel_kb(),
                 )
                 return
 
-        elif step == "set_otp_group":
-            try:
-                grp_id = int(text_in)
-                data["otp_group_id"] = grp_id
-                save_data(data)
-                await update.message.reply_text(
-                    f"✅ OTP গ্রুপ ID আপডেট হয়েছে: `{grp_id}`",
-                    parse_mode="Markdown",
-                    reply_markup=panel_kb(data),
-                )
-                return
-            except ValueError:
-                pass
-
-        elif step == "set_rates":
-            parts = text_in.split()
+        elif step == "adm_set_rate":
+            parts = txt.split()
             if len(parts) == 3 and parts[0].lower() in data["countries"]:
-                c_code = parts[0].lower()
+                cc = parts[0].lower()
                 try:
-                    u_rate = float(parts[1])
-                    a_comm = float(parts[2])
-                    data["countries"][c_code]["user_rate"] = u_rate
-                    data["countries"][c_code]["admin_comm"] = a_comm
-                    save_data(data)
+                    r = float(parts[1])
+                    cm = float(parts[2])
+                    data["countries"][cc]["rate"] = r
+                    data["countries"][cc]["comm"] = cm
+                    save_db(data)
                     await update.message.reply_text(
-                        f"✅ *{data['countries'][c_code]['name']}* আপডেট হয়েছে — User Rate: `{u_rate}`, Admin Commission: `{a_comm}`",
+                        f"✅ *{data['countries'][cc]['name']}* আপডেট হয়েছে — User Rate: `{r}`, Admin Comm: `{cm}`",
                         parse_mode="Markdown",
-                        reply_markup=panel_kb(data),
+                        reply_markup=admin_panel_kb(),
                     )
                     return
                 except ValueError:
                     pass
 
-        save_data(data)
-        await update.message.reply_text("❌ সঠিক ফরম্যাটে লিখুন।", reply_markup=panel_kb(data))
+        elif step == "adm_add_country":
+            parts = txt.split(maxsplit=3)
+            if len(parts) == 4:
+                cc = parts[0].lower()
+                try:
+                    r = float(parts[1])
+                    cm = float(parts[2])
+                    cname = parts[3].strip()
+                    data["countries"][cc] = {
+                        "name": cname,
+                        "service": "FB / IG / TikTok",
+                        "rate": r,
+                        "comm": cm,
+                        "numbers": [],
+                    }
+                    save_db(data)
+                    await update.message.reply_text(
+                        f"✅ নতুন কান্ট্রি `{cc}` ({cname}) যুক্ত হয়েছে।",
+                        parse_mode="Markdown",
+                        reply_markup=admin_panel_kb(),
+                    )
+                    return
+                except ValueError:
+                    pass
+
+        elif step == "adm_clr_pool":
+            cc = txt.lower()
+            if cc in data["countries"]:
+                data["countries"][cc]["numbers"].clear()
+                save_db(data)
+                await update.message.reply_text(
+                    f"✅ *{data['countries'][cc]['name']}* এর নাম্বার পুল ক্লিয়ার করা হয়েছে।",
+                    parse_mode="Markdown",
+                    reply_markup=admin_panel_kb(),
+                )
+                return
+
+        save_db(data)
+        await update.message.reply_text("❌ সঠিক ফরম্যাটে লিখুন।", reply_markup=admin_panel_kb())
         return
 
-    if context.user_data.get("awaiting_otp"):
-        context.user_data["awaiting_otp"] = False
-        active = data["active_numbers"].pop(uid, None)
-        if active and active["country"] in data["countries"]:
-            c_info = data["countries"][active["country"]]
-            u_rate = c_info["user_rate"]
-            a_comm = c_info["admin_comm"]
-            u["balance"] += u_rate
-            data["admin_commission"] = data.get("admin_commission", 0.0) + a_comm
-            save_data(data)
+    if step == "wait_otp":
+        context.user_data.pop("step", None)
+        act = data["active"].pop(sid, None)
+        if act and act["country"] in data["countries"]:
+            c = data["countries"][act["country"]]
+            u["balance"] += c["rate"]
+            u["otps"] += 1
+            data["total_otps"] = data.get("total_otps", 0) + 1
+            data["admin_commission"] = data.get("admin_commission", 0.0) + c["comm"]
+            save_db(data)
 
-            await send_otp_to_group(
-                context,
-                data,
-                user.id,
-                user.username or "",
-                c_info["name"],
-                active["number"],
-                text_in,
-                a_comm,
+            await context.bot.send_message(
+                chat_id=data["otp_group_id"],
+                text=(
+                    f"📩 *OTP Received*\n"
+                    f"• Country: {c['name']}\n"
+                    f"• Number: `{act['number']}`\n"
+                    f"• OTP: `{txt}`\n"
+                    f"• User: `{uid}` (@{user.username or 'N/A'})\n"
+                    f"• User Earned: `+{c['rate']}`\n"
+                    f"• Admin Comm: `+{c['comm']}`"
+                ),
+                parse_mode="Markdown",
             )
             await update.message.reply_text(
-                f"✅ OTP গ্রহণ করা হয়েছে!\n"
-                f"• আপনার ব্যালেন্সে যোগ হয়েছে: `+{u_rate}`\n"
-                f"• OTP নির্ধারিত গ্রুপে পাঠানো হয়েছে।",
+                f"✅ OTP গ্রহণ করা হয়েছে!\n• আপনার ব্যালেন্সে যোগ হয়েছে: `+{c['rate']}`",
                 parse_mode="Markdown",
-                reply_markup=main_menu_kb(user.id),
+                reply_markup=main_kb(uid, sid in data["active"]),
             )
             return
 
-    if context.user_data.get("awaiting_withdraw"):
-        context.user_data["awaiting_withdraw"] = False
-        data["withdraws"].append({"user_id": user.id, "username": user.username, "request": text_in})
-        save_data(data)
-        await update.message.reply_text("✅ আপনার উইথড্র রিকোয়েস্ট গ্রহণ করা হয়েছে।", reply_markup=main_menu_kb(user.id))
-        if ADMIN_ID:
-            try:
-                await context.bot.send_message(
-                    chat_id=ADMIN_ID,
-                    text=f"📩 *নতুন উইথড্র*\nUser: `{user.id}` (@{user.username or 'N/A'})\nতথ্য: `{text_in}`",
-                    parse_mode="Markdown",
-                )
-            except Exception:
-                pass
+    if step == "wait_wd":
+        context.user_data.pop("step", None)
+        data["withdraws"].append({"uid": uid, "username": user.username, "info": txt})
+        save_db(data)
+        await update.message.reply_text(
+            "✅ উইথড্র রিকোয়েস্ট অ্যাডমিনের কাছে পাঠানো হয়েছে।",
+            reply_markup=main_kb(uid, sid in data["active"]),
+        )
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=f"💸 *Withdraw Request*\n• User: `{uid}` (@{user.username or 'N/A'})\n• Info: `{txt}`",
+                parse_mode="Markdown",
+            )
+        except Exception:
+            pass
         return
 
-    save_data(data)
+    save_db(data)
 
 
 def main() -> None:
     app = ApplicationBuilder().token(BOT_TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CallbackQueryHandler(button_handler))
+    app.add_handler(CommandHandler("start", start_cmd))
+    app.add_handler(CallbackQueryHandler(cb_handler))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_handler))
-    print("S2K Number Bot চালু হয়েছে...")
+    print("S2K Number Bot Running...")
     app.run_polling()
 
 
