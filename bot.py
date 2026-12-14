@@ -16,13 +16,13 @@ ADMIN_ID = 6927901491  # আপনি অ্যাডমিন
 # বটে ঢোকার আগে যে ২টি গ্রুপে জয়েন করতে হবে (বটকে অবশ্যই দুটিতে Admin করতে হবে)
 REQUIRED_CHANNELS = [
     {
-        "title": "গ্রুপ ১",
-        "chat_id": -1001111111111,  # গ্রুপ ১-এর আসল -100... chat_id বসান
+        "title": "S2K_Mathode_chanel",
+        "chat_id": -1005887565414,
         "url": "https://t.me/+L5cEWdH3j80xNmNl",
     },
     {
-        "title": "গ্রুপ ২",
-        "chat_id": -1002222222222,  # গ্রুপ ২-এর আসল -100... chat_id বসান
+        "title": "S2K_OTP _CODE🥰",
+        "chat_id": -1005929337251,
         "url": "https://t.me/+hSkY77XJQgo0NjI1",
     },
 ]
@@ -32,8 +32,8 @@ DATA_FILE = "bot_panel_data.json"
 
 def default_data() -> dict:
     return {
-        "otp_group_id": -1002222222222,  # প্যানেল থেকে পরে চেঞ্জও করা যাবে
-        "admin_commission": 0.0,         # আপনার মোট কমিশন
+        "otp_group_id": -1005929337251,  # OTP যাবে S2K_OTP _CODE🥰 গ্রুপে
+        "admin_commission": 0.0,           # আপনার মোট কমিশন
         "countries": {
             "bd": {
                 "name": "🇧🇩 বাংলাদেশ (+880)",
@@ -54,8 +54,8 @@ def default_data() -> dict:
                 "numbers": ["12025550101", "12025550102"],
             },
         },
-        "users": {},           # uid -> {"username", "balance", "refers", "referred_by", "country"}
-        "active_numbers": {},  # uid -> {"country", "number"}
+        "users": {},
+        "active_numbers": {},
         "withdraws": [],
     }
 
@@ -154,7 +154,6 @@ def give_number_to_user(user_id: int, data: dict, force_new: bool = False) -> tu
 
     c_data = data["countries"][c_code]
 
-    # আগে থেকে নাম্বার থাকলে এবং চেঞ্জ না চাইলে সেটাই দেখায়
     if not force_new and uid in data["active_numbers"]:
         curr = data["active_numbers"][uid]
         return True, (
@@ -165,7 +164,6 @@ def give_number_to_user(user_id: int, data: dict, force_new: bool = False) -> tu
             f"কাজ শেষে OTP এলে কোডটি লিখে পাঠান।"
         )
 
-    # পুরনো নাম্বার চেঞ্জ করলে চাইলে পুলে ফিরিয়ে দিতে পারেন বা বাদ দিতে পারেন
     if force_new and uid in data["active_numbers"]:
         old = data["active_numbers"].pop(uid)
         if old["country"] in data["countries"]:
@@ -298,8 +296,6 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         code = query.data.replace("setcountry_", "", 1)
         if code in data["countries"]:
             u["country"] = code
-            # দেশ বদলালে নতুন দেশের নাম্বার অটো সেট করার চেষ্টা
-            str(user_id)
             data["active_numbers"].pop(str(user_id), None)
             _, msg = give_number_to_user(user_id, data, force_new=False)
             context.user_data["awaiting_otp"] = True
@@ -363,7 +359,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.edit_message_text(
             "📩 *ওটিপি গ্রুপ সেট/চেঞ্জ করুন*\n"
             "যে গ্রুপে OTP যাবে সেটির `-100...` চ্যাট আইডি লিখুন:\n"
-            "উদাহরণ: `-1001234567890`",
+            "উদাহরণ: `-1005929337251`",
             parse_mode="Markdown",
         )
 
@@ -389,7 +385,6 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     data = load_data()
     u = ensure_user(data, user.id, user.username)
 
-    # অ্যাডমিন প্যানেল ইনপুট হ্যান্ডলিং
     if is_admin(user.id) and context.user_data.get("admin_step"):
         step = context.user_data.pop("admin_step")
 
@@ -444,7 +439,6 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await update.message.reply_text("❌ সঠিক ফরম্যাটে লিখুন।", reply_markup=panel_kb(data))
         return
 
-    # OTP জমা দিলে ব্যালেন্স, অ্যাডমিন কমিশন ও ওটিপি গ্রুপে পাঠানো
     if context.user_data.get("awaiting_otp"):
         context.user_data["awaiting_otp"] = False
         active = data["active_numbers"].pop(uid, None)
@@ -475,7 +469,6 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             )
             return
 
-    # উইথড্র রিকোয়েস্ট
     if context.user_data.get("awaiting_withdraw"):
         context.user_data["awaiting_withdraw"] = False
         data["withdraws"].append({"user_id": user.id, "username": user.username, "request": text_in})
